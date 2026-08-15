@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CloudShieldGPT++ — Security Operations</title>
+<style>
+  :root {
+    --bg: #0b0f16; --panel: #121824; --panel-2: #172032; --line: #223049;
+    --text: #dbe4f0; --muted: #8496b0; --dim: #5d6f8c;
+    --accent: #4da3ff; --ok: #35d6a4; --warn: #ffb443; --high: #ff8a4c; --crit: #ff5470;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+  }
+  header {
+    display: flex; align-items: center; gap: 22px; padding: 12px 20px;
+    background: linear-gradient(180deg, #141c2b, #0e1420);
+    border-bottom: 1px solid var(--line); flex-shrink: 0;
+  }
+  .brand { font-weight: 700; font-size: 16px; letter-spacing: .3px; }
+  .brand span { color: var(--accent); }
+  .pill {
+    font: 11px var(--mono); padding: 3px 9px; border-radius: 999px;
+    border: 1px solid var(--line); color: var(--muted); background: #0f1622;
+  }
+  .pill.live { color: var(--ok); border-color: #1d4a3c; }
+  .pill.live::before { content: "●"; margin-right: 5px; animation: pulse 1.6s infinite; }
+  @keyframes pulse { 50% { opacity: .25; } }
+  .stats { margin-left: auto; display: flex; gap: 26px; }
+  .stat { text-align: right; }
+  .stat b { display: block; font: 600 17px var(--mono); }
+  .stat i { font-style: normal; font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .7px; }
+  .controls { display: flex; gap: 6px; }
+  button {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 5px 11px; font-size: 12px; cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); color: #fff; }
+
+  main {
+    flex: 1; display: grid; gap: 1px; background: var(--line); min-height: 0;
+    grid-template-columns: 310px minmax(0, 1fr) 390px;
+  }
+  @media (max-width: 1280px) { main { grid-template-columns: 270px minmax(0, 1fr) 340px; } }
+  section { background: var(--bg); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .head {
+    padding: 9px 14px; font-size: 11px; text-transform: uppercase; letter-spacing: .9px;
+    color: var(--muted); border-bottom: 1px solid var(--line); background: var(--panel);
+    display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;
+  }
+  .scroll { overflow-y: auto; flex: 1; min-height: 0; }
+  .scroll::-webkit-scrollbar { width: 8px; }
+  .scroll::-webkit-scrollbar-thumb { background: #22314b; border-radius: 4px; }
+
+  .feed-item {
+    padding: 10px 14px; border-bottom: 1px solid #18202f; cursor: pointer;
+    border-left: 3px solid transparent; animation: slide .3s ease;
+  }
+  @keyframes slide { from { opacity: 0; transform: translateX(-8px); } }
+  .feed-item:hover { background: var(--panel); }
+  .feed-item.sel { background: var(--panel-2); border-left-color: var(--accent); }
+  .feed-item.CRITICAL { border-left-color: var(--crit); }
+  .feed-item.HIGH { border-left-color: var(--high); }
+  .feed-item.MEDIUM { border-left-color: var(--warn); }
+  .feed-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .feed-class { font-weight: 600; font-size: 13px; }
+  .feed-meta { font: 11px var(--mono); color: var(--dim); }
+  .feed-sub { font: 11px var(--mono); color: var(--muted); margin-top: 3px; }
+  .tag {
+    display: inline-block; font: 10px var(--mono); padding: 1px 6px; border-radius: 3px;
+    border: 1px solid var(--line); color: var(--muted); margin-right: 4px; margin-top: 5px;
+  }
+  .tag.auto { color: var(--crit); border-color: #5a2233; background: #24101a; }
+  .tag.stealth { color: #c08bff; border-color: #3d2a5c; }
+
+  #graph { flex: 1; min-height: 0; position: relative; }
+  #graph svg { width: 100%; height: 100%; display: block; }
+  .legend {
+    position: absolute; bottom: 12px; left: 14px; font: 10px var(--mono);
+    color: var(--dim); background: rgba(11,15,22,.85); padding: 8px 10px;
+    border: 1px solid var(--line); border-radius: 6px; line-height: 1.7;
+  }
+  .legend s { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; text-decoration: none; }
+
+  .detail { padding: 14px; }
+  .empty { color: var(--dim); text-align: center; padding: 50px 20px; font-size: 13px; }
+  h2 { margin: 0 0 3px; font-size: 15px; }
+  .sub { color: var(--muted); font: 11px var(--mono); margin-bottom: 12px; }
+  .band { display: inline-block; padding: 2px 8px; border-radius: 4px; font: 600 10px var(--mono); letter-spacing: .5px; }
+  .band.CRITICAL { background: #3a1020; color: var(--crit); }
+  .band.HIGH { background: #3a2110; color: var(--high); }
+  .band.MEDIUM { background: #3a3010; color: var(--warn); }
+  .band.LOW { background: #102a22; color: var(--ok); }
+
+  .block { margin: 14px 0; }
+  .block > h3 {
+    font-size: 10px; text-transform: uppercase; letter-spacing: .9px; color: var(--muted);
+    margin: 0 0 7px; padding-bottom: 5px; border-bottom: 1px solid var(--line);
+  }
+  .kv { display: flex; justify-content: space-between; font: 11px var(--mono); padding: 3px 0; gap: 10px; }
+  .kv span:last-child { color: var(--text); text-align: right; }
+  .kv span:first-child { color: var(--dim); }
+  .summary { font-size: 12.5px; line-height: 1.65; color: #c4d2e4; }
+
+  table { width: 100%; border-collapse: collapse; font: 11px var(--mono); }
+  th { text-align: left; color: var(--dim); font-weight: 500; padding: 4px 5px; border-bottom: 1px solid var(--line); }
+  td { padding: 4px 5px; border-bottom: 1px solid #18202f; }
+  td.num { text-align: right; }
+  .pos { color: var(--crit); } .neg { color: var(--accent); }
+
+  .bar { height: 4px; background: #1b2436; border-radius: 2px; overflow: hidden; margin-top: 3px; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+
+  .agent { border: 1px solid var(--line); border-radius: 7px; margin-bottom: 8px; overflow: hidden; background: var(--panel); }
+  .agent > summary { padding: 8px 11px; cursor: pointer; font-size: 12px; display: flex; justify-content: space-between; gap: 8px; list-style: none; }
+  .agent > summary::-webkit-details-marker { display: none; }
+  .agent > summary:hover { background: var(--panel-2); }
+  .agent .conf { font: 11px var(--mono); color: var(--accent); }
+  .agent .body { padding: 4px 12px 11px; border-top: 1px solid var(--line); }
+  .agent .verdict { font: 11px var(--mono); color: var(--warn); margin: 7px 0; }
+  .agent ul { margin: 6px 0; padding-left: 17px; }
+  .agent li { font-size: 11.5px; color: #b6c5da; margin-bottom: 5px; line-height: 1.5; }
+
+  .chain { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; font: 11px var(--mono); }
+  .hop { padding: 3px 7px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; }
+  .hop b { color: var(--warn); font-weight: 500; }
+  .arrow { color: var(--dim); }
+
+  .action { display: inline-block; font: 11px var(--mono); padding: 3px 8px; border-radius: 4px;
+            background: #10202c; border: 1px solid #1d3a4d; color: #7fd4ff; margin: 3px 4px 0 0; }
+  .action.exec { background: #2a1018; border-color: #5a2233; color: #ff9db1; }
+  .rationale { font-size: 11.5px; color: #a9b9cf; margin: 4px 0; padding-left: 12px; border-left: 2px solid var(--line); }
+  a.report { color: var(--accent); font-size: 11px; text-decoration: none; }
+  a.report:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">CloudShield<span>GPT++</span></div>
+  <div class="pill live" id="live">initialising</div>
+  <div class="pill" id="backend">backend —</div>
+  <div class="controls">
+    <button onclick="ctl('pause')">Pause</button>
+    <button onclick="ctl('start')">Resume</button>
+    <button onclick="ctl('reset')">Reset</button>
+    <button onclick="ctl('speed',3)">3×</button>
+  </div>
+  <div class="stats">
+    <div class="stat"><b id="s-events">0</b><i>events</i></div>
+    <div class="stat"><b id="s-inc">0</b><i>incidents</i></div>
+    <div class="stat"><b id="s-auto">0</b><i>autonomous</i></div>
+    <div class="stat"><b id="s-assets">0</b><i>assets</i></div>
+    <div class="stat"><b id="s-sev">0.00</b><i>severity</i></div>
+    <div class="stat"><b id="s-lat">0 ms</b><i>p95 latency</i></div>
+  </div>
+</header>
+
+<main>
+  <section>
+    <div class="head"><span>Live threat feed</span><span id="feed-count">0</span></div>
+    <div class="scroll" id="feed"><div class="empty">waiting for events…</div></div>
+  </section>
+
+  <section>
+    <div class="head"><span>Dynamic attack evolution graph</span><span id="graph-meta">—</span></div>
+    <div id="graph">
+      <svg id="svg"></svg>
+      <div class="legend">
+        <div><s style="background:#ff5470"></s>compromise &gt; 0.7</div>
+        <div><s style="background:#ffb443"></s>compromise &gt; 0.4</div>
+        <div><s style="background:#4da3ff"></s>observed</div>
+        <div>ring size = asset criticality</div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="head"><span>Incident analysis</span><span id="detail-id">—</span></div>
+    <div class="scroll" id="detail"><div class="empty">select an incident from the feed</div></div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let selected = null, lastGraph = null, incidentCache = {};
+const seenIncidents = new Set();
+
+function ctl(cmd, value) {
+  fetch(`/api/control/${cmd}` + (value ? `?value=${value}` : ''), { method: 'POST' });
+}
+
+let wsFailures = 0, pollTimer = null;
+
+function connect() {
+  let opened = false;
+  const ws = new WebSocket(`ws://${location.host}/ws/stream`);
+  ws.onopen = () => { opened = true; wsFailures = 0; stopPolling(); };
+  ws.onmessage = ev => {
+    const msg = JSON.parse(ev.data);
+    if (msg.status) applyStatus(msg.status);
+    if (msg.incidents && msg.incidents.length) msg.incidents.forEach(addIncident);
+    if (msg.graph) drawGraph(msg.graph);
+  };
+  ws.onclose = () => {
+    if (!opened) wsFailures++;
+    // Some deployments run uvicorn without a websocket library; fall back to
+    // plain polling rather than leaving the operator with a dead panel.
+    if (wsFailures >= 3) startPolling();
+    setTimeout(connect, Math.min(1500 * Math.max(wsFailures, 1), 15000));
+  };
+}
+
+function startPolling() {
+  if (pollTimer) return;
+  console.warn('[cloudshield] websocket unavailable — falling back to polling');
+  pollTimer = setInterval(pollOnce, 1500);
+  pollOnce();
+}
+function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+
+async function pollOnce() {
+  try {
+    const [inc, g] = await Promise.all([
+      fetch('/api/incidents?limit=40').then(r => r.json()),
+      fetch('/api/graph?max_nodes=55').then(r => r.json()),
+    ]);
+    // /api/incidents is newest-first; replay oldest-first so prepend ordering holds
+    inc.slice().reverse().forEach(it => { if (!seenIncidents.has(it.incident_id)) addIncident(it); });
+    drawGraph(g);
+  } catch (e) { /* server restarting */ }
+}
+
+function applyStatus(s) {
+  $('live').textContent = s.ready ? (s.running ? 'live' : 'paused') : 'loading models…';
+  $('live').classList.toggle('live', s.running);
+  $('backend').textContent = 'agents: ' + (s.backend || '—');
+  $('s-events').textContent = s.events_processed.toLocaleString();
+  $('s-inc').textContent = s.incidents.toLocaleString();
+  $('s-auto').textContent = s.autonomous_actions.toLocaleString();
+  $('s-assets').textContent = s.tracked_assets.toLocaleString();
+  $('s-sev').textContent = s.severity.toFixed(2);
+  $('s-sev').style.color = s.severity > .85 ? 'var(--crit)' : s.severity > .7 ? 'var(--high)' : 'var(--text)';
+  $('s-lat').textContent = s.latency_ms.p95.toFixed(0) + ' ms';
+}
+
+function addIncident(it) {
+  if (seenIncidents.has(it.incident_id)) return;
+  seenIncidents.add(it.incident_id);
+  const feed = $('feed');
+  if (feed.querySelector('.empty')) feed.innerHTML = '';
+  const div = document.createElement('div');
+  div.className = 'feed-item ' + it.severity_band;
+  div.dataset.id = it.incident_id;
+  div.innerHTML = `
+    <div class="feed-row">
+      <span class="feed-class">${it.threat_class}</span>
+      <span class="feed-meta">${(it.fused_confidence ?? it.confidence).toFixed(2)}</span>
+    </div>
+    <div class="feed-sub">${it.asset} · sev ${it.severity.toFixed(2)} · ${it.blast_radius} blast</div>
+    <div>
+      <span class="tag">${it.decision.replace(/_/g, ' ').toLowerCase()}</span>
+      ${it.autonomous ? `<span class="tag auto">auto: ${it.action}</span>` : ''}
+      ${it.stealth ? '<span class="tag stealth">stealth</span>' : ''}
+    </div>`;
+  div.onclick = () => select(it.incident_id);
+  feed.prepend(div);
+  while (feed.children.length > 60) feed.lastChild.remove();
+  $('feed-count').textContent = feed.children.length;
+  if (!selected) select(it.incident_id);
+}
+
+async function select(id) {
+  selected = id;
+  document.querySelectorAll('.feed-item').forEach(e => e.classList.toggle('sel', e.dataset.id === id));
+  $('detail-id').textContent = id;
+  let rep = incidentCache[id];
+  if (!rep) {
+    const r = await fetch(`/api/incident/${id}`);
+    if (!r.ok) return;
+    rep = incidentCache[id] = await r.json();
+  }
+  renderDetail(rep);
+}
+
+function renderDetail(r) {
+  const a = r.affected_asset;
+  const ev = r.evidence.slice(0, 6).map(e => `
+    <tr><td>${e.feature}</td>
+        <td class="num">${fmt(e.value)}</td>
+        <td class="num ${e.z_score > 0 ? 'pos' : 'neg'}">${e.z_score >= 0 ? '+' : ''}${e.z_score.toFixed(1)}σ</td>
+        <td class="num">${e.attribution >= 0 ? '+' : ''}${e.attribution.toFixed(3)}</td></tr>`).join('');
+
+  const chain = r.attack_path.length > 1
+    ? r.attack_path.assets.map((n, i) =>
+        `<span class="hop"><b>${r.attack_path.tactics[i]}</b> @${n}</span>`).join('<span class="arrow">→</span>')
+    : `<span class="hop">single asset @${r.attack_path.assets[0] ?? '—'}</span>`;
+
+  const next = r.prediction.next_targets.map(m => `
+    <tr><td>${m.asset_type} #${m.node_id}</td>
+        <td class="num">${(m.probability * 100).toFixed(0)}%</td>
+        <td class="num">${m.criticality.toFixed(2)}</td>
+        <td>${m.edge_type}</td></tr>`).join('') || '<tr><td colspan="4">no reachable candidates</td></tr>';
+
+  const tactics = (r.prediction.likely_next_tactics || [])
+    .map(t => `${t.tactic} ${(t.probability * 100).toFixed(0)}%`).join(' · ');
+
+  const agents = r.agent_analysis.map(f => `
+    <details class="agent" ${f.agent === 'threat_detection' ? 'open' : ''}>
+      <summary><span>${f.agent.replace(/_/g, ' ')}</span><span class="conf">${f.confidence.toFixed(2)}</span></summary>
+      <div class="body">
+        <div class="verdict">▸ ${esc(f.verdict)}</div>
+        <ul>${f.reasoning.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+        ${f.recommended_actions.length ? f.recommended_actions.map(x => `<span class="action">${x}</span>`).join('') : ''}
+      </div>
+    </details>`).join('');
+
+  const cons = r.consensus.per_agent || {};
+  const consRows = Object.entries(cons).map(([k, v]) => `
+    <div class="kv"><span>${k.replace(/_/g, ' ')}</span><span>${v.toFixed(3)}</span></div>
+    <div class="bar"><i style="width:${v * 100}%"></i></div>`).join('');
+
+  const resp = r.autonomous_response;
+
+  $('detail').innerHTML = `<div class="detail">
+    <h2>${r.threat_class} <span class="band ${r.severity_band}">${r.severity_band}</span></h2>
+    <div class="sub">${r.incident_id} · ${r.event_time} · ${r.attck_reference}</div>
+    <div class="summary">${esc(r.summary)}</div>
+
+    <div class="block"><h3>Decision</h3>
+      <div class="kv"><span>outcome</span><span>${r.decision.replace(/_/g, ' ')}</span></div>
+      <div class="kv"><span>fused confidence</span><span>${(r.fused_confidence ?? 0).toFixed(3)}</span></div>
+      <div class="kv"><span>severity</span><span>${r.severity.toFixed(3)}</span></div>
+      ${r.decision_rationale.map(x => `<div class="rationale">${esc(x)}</div>`).join('')}
+      <div style="margin-top:6px">${r.recommended_actions.map(x =>
+        `<span class="action ${resp && resp.action === x ? 'exec' : ''}">${x}</span>`).join('')}</div>
+    </div>
+
+    ${resp ? `<div class="block"><h3>Autonomous response executed</h3>
+      <div class="kv"><span>action</span><span>${resp.action} → asset ${resp.target_node}</span></div>
+      <div class="kv"><span>policy confidence</span><span>${resp.confidence.toFixed(2)}</span></div>
+      <div class="kv"><span>expected containment</span><span>${(resp.expected_containment * 100).toFixed(0)}%</span></div>
+      <div class="kv"><span>disruption cost</span><span>${resp.disruption_cost.toFixed(2)}</span></div>
+      <div class="rationale">${esc(resp.rationale)}</div></div>` : ''}
+
+    <div class="block"><h3>Affected asset</h3>
+      <div class="kv"><span>asset</span><span>${a.asset_type} #${a.node_id}</span></div>
+      <div class="kv"><span>criticality</span><span>${a.criticality.toFixed(2)}</span></div>
+      <div class="kv"><span>internet exposure</span><span>${a.exposure.toFixed(2)}</span></div>
+      <div class="kv"><span>adjacent assets</span><span>${a.degree}</span></div>
+    </div>
+
+    <div class="block"><h3>Detection evidence · gradient × input</h3>
+      <table><thead><tr><th>feature</th><th class="num">value</th><th class="num">dev</th><th class="num">attr</th></tr></thead>
+      <tbody>${ev}</tbody></table>
+    </div>
+
+    <div class="block"><h3>Attack path · DAEG</h3>
+      <div class="chain">${chain}</div>
+      <div class="kv" style="margin-top:8px"><span>blast radius</span><span>${r.attack_path.blast_radius} assets</span></div>
+      <div class="kv"><span>implicated assets</span><span>${r.attack_path.compromised_assets}</span></div>
+    </div>
+
+    <div class="block"><h3>Predicted next move · GNN + Graph-RAG</h3>
+      <table><thead><tr><th>target</th><th class="num">p</th><th class="num">crit</th><th>via</th></tr></thead>
+      <tbody>${next}</tbody></table>
+      ${tactics ? `<div class="kv" style="margin-top:7px"><span>likely tactics</span><span>${tactics}</span></div>` : ''}
+    </div>
+
+    <div class="block"><h3>Multi-agent reasoning</h3>${agents}</div>
+
+    <div class="block"><h3>Consensus fusion</h3>${consRows}
+      <div class="kv" style="margin-top:6px"><span>weighted → adjusted</span>
+        <span>${(r.consensus.weighted_confidence ?? 0).toFixed(3)} → ${(r.fused_confidence ?? 0).toFixed(3)}</span></div>
+    </div>
+
+    <div class="block"><h3>References</h3>
+      ${r.references.map(x => `<div class="kv"><span>${x.technique_id}</span><span>${x.name}</span></div>`).join('')}
+    </div>
+
+    <div class="block"><h3>Pipeline latency</h3>
+      ${Object.entries(r.latency).filter(([k]) => k !== 'total_ms').map(([k, v]) =>
+        `<div class="kv"><span>${k.replace('_ms', '').replace(/_/g, ' ')}</span><span>${v.toFixed(2)} ms</span></div>`).join('')}
+      <div class="kv" style="border-top:1px solid var(--line);margin-top:4px;padding-top:5px">
+        <span>total</span><span>${r.latency.total_ms.toFixed(2)} ms</span></div>
+      <div style="margin-top:8px"><a class="report" href="/api/report/${r.incident_id}.md" target="_blank">open full incident report ↗</a></div>
+    </div>
+  </div>`;
+}
+
+// --- attack graph: lightweight force layout ---------------------------------
+function drawGraph(g) {
+  lastGraph = g;
+  const svg = $('svg');
+  const W = svg.clientWidth || 600, H = svg.clientHeight || 400;
+  $('graph-meta').textContent = `${g.nodes.length} assets · ${g.edges.length} transitions · sev ${g.severity.toFixed(2)}`;
+  if (!g.nodes.length) { svg.innerHTML = ''; return; }
+
+  const idx = new Map(g.nodes.map((n, i) => [n.id, i]));
+  const P = g.nodes.map((n, i) => ({
+    x: W / 2 + Math.cos(i * 2.399) * (60 + (i % 9) * 22),
+    y: H / 2 + Math.sin(i * 2.399) * (55 + (i % 7) * 20),
+    n
+  }));
+  const links = g.edges.filter(e => idx.has(e.source) && idx.has(e.target))
+                       .map(e => [idx.get(e.source), idx.get(e.target)]);
+
+  for (let it = 0; it < 130; it++) {
+    for (let i = 0; i < P.length; i++) {
+      for (let j = i + 1; j < P.length; j++) {
+        let dx = P[j].x - P[i].x, dy = P[j].y - P[i].y;
+        let d2 = dx * dx + dy * dy || 1, f = 900 / d2;
+        const d = Math.sqrt(d2);
+        dx /= d; dy /= d;
+        P[i].x -= dx * f; P[i].y -= dy * f; P[j].x += dx * f; P[j].y += dy * f;
+      }
+    }
+    for (const [a, b] of links) {
+      let dx = P[b].x - P[a].x, dy = P[b].y - P[a].y;
+      const d = Math.hypot(dx, dy) || 1, f = (d - 74) * 0.035;
+      dx /= d; dy /= d;
+      P[a].x += dx * f; P[a].y += dy * f; P[b].x -= dx * f; P[b].y -= dy * f;
+    }
+    for (const p of P) {
+      p.x += (W / 2 - p.x) * 0.008; p.y += (H / 2 - p.y) * 0.008;
+      p.x = Math.max(26, Math.min(W - 26, p.x)); p.y = Math.max(26, Math.min(H - 26, p.y));
+    }
+  }
+
+  const colour = c => c > .7 ? '#ff5470' : c > .4 ? '#ffb443' : '#4da3ff';
+  let out = `<defs><marker id="ar" viewBox="0 0 10 10" refX="16" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+    <path d="M0,0 L10,5 L0,10 z" fill="#3c5273"/></marker></defs>`;
+  for (const [a, b] of links) {
+    out += `<line x1="${P[a].x}" y1="${P[a].y}" x2="${P[b].x}" y2="${P[b].y}"
+            stroke="#31456a" stroke-width="1.3" marker-end="url(#ar)" opacity="0.75"/>`;
+  }
+  P.forEach(p => {
+    const n = p.n, r = 5 + n.criticality * 7;
+    out += `<circle cx="${p.x}" cy="${p.y}" r="${r + 4}" fill="none" stroke="${colour(n.compromise)}" stroke-opacity=".28" stroke-width="1.5"/>`;
+    out += `<circle cx="${p.x}" cy="${p.y}" r="${r}" fill="${colour(n.compromise)}" fill-opacity=".85">
+              <title>${n.type} #${n.id} · ${n.tactic} · compromise ${n.compromise} · criticality ${n.criticality}</title></circle>`;
+    out += `<text x="${p.x}" y="${p.y - r - 6}" fill="#7f92ad" font-size="9" font-family="monospace" text-anchor="middle">${n.type}</text>`;
+  });
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = out;
+}
+
+function fmt(v) {
+  if (Math.abs(v) >= 1e6) return (v / 1e6).toFixed(1) + 'M';
+  if (Math.abs(v) >= 1e3) return (v / 1e3).toFixed(1) + 'k';
+  return Math.abs(v) >= 10 ? v.toFixed(0) : v.toFixed(2);
+}
+function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+connect();
+setInterval(() => fetch('/api/status').then(r => r.json()).then(applyStatus).catch(() => {}), 4000);
+window.addEventListener('resize', () => lastGraph && drawGraph(lastGraph));
+</script>
+</body>
+</html>

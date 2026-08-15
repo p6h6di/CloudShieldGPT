@@ -1,0 +1,18 @@
+# Keep line endings stable across platforms.
+#
+# Git for Windows defaults to core.autocrlf=true, which rewrites LF to CRLF on
+# checkout. A shell script that gets CRLF fails in Git Bash / WSL with a bare
+# "$'\r': command not found", so scripts/*.sh must stay LF on every platform.
+* text=auto eol=lf
+*.sh text eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+
+# Never touch binaries.
+*.png binary
+*.jpg binary
+*.ico binary
+*.npy binary
+*.npz binary
+*.pt binary
+*.parquet binary

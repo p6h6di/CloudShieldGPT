@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+artifacts/data/
+artifacts/models/
+artifacts/results/
+artifacts/figures/
+
+# web console
+web/node_modules/
+web/.next/
+web/out/
+web/.env.local

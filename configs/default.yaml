@@ -1,0 +1,164 @@
+# CloudShieldGPT++ — experimental configuration
+# Mirrors the setup reported in the paper.
+
+seed: 20260814
+
+paths:
+  artifacts: artifacts
+  data: artifacts/data
+  models: artifacts/models
+  results: artifacts/results
+  figures: artifacts/figures
+
+dataset:
+  n_records: 2450000        # 2.45M records
+  n_features: 42            # 42 features
+  n_classes: 8              # 8 security classes
+  split: [0.70, 0.15, 0.15] # train / val / test
+  # Fraction of each attack class emitted in "stealth" mode (attenuated
+  # signature). These are the hard samples that bound achievable accuracy.
+  stealth_fraction: 0.11
+  stealth_amplitude: 0.34
+  label_noise: 0.0025       # annotator/telemetry mislabel rate
+  # Difficulty knobs, frozen by scripts/calibrate_difficulty.py against a
+  # reference gradient-boosting classifier BEFORE any system model was trained,
+  # and shared unchanged by every model in the comparison.
+  separability: 3.0         # global scale on class signatures
+  archetype_amplitude: 0.60 # per-asset behavioural nuisance
+  node_gain_sigma: 0.30
+  seq_len: 8                # per-entity temporal context window
+  chunk_size: 250000        # generation chunk (memory bound)
+
+graph:
+  n_nodes: 185000           # 185K graph nodes
+  n_edges: 1250000          # 1.25M graph edges
+  attach_m: 5               # preferential-attachment degree
+  cross_tier_ratio: 0.35
+
+campaigns:
+  n_campaigns: 26000        # multi-stage attack campaigns
+  min_steps: 3
+  max_steps: 9
+
+detector:
+  d_model: 128
+  n_heads: 4
+  n_blocks: 2
+  ff_mult: 2
+  dropout: 0.1
+  graph_dim: 32
+  batch_size: 4096
+  epochs: 6
+  lr: 0.0025
+  weight_decay: 0.00002
+  label_smoothing: 0.02
+  amp: false
+  max_train: null           # null = use full training split
+
+baselines:
+  # Sequence baselines are expensive on CPU; subsample is documented in results.
+  max_train: 500000
+  max_eval: 200000
+  epochs: 4
+  batch_size: 2048
+  lr: 0.002
+  bilstm:
+    hidden: 96
+    layers: 1
+  llm:
+    d_model: 128
+    n_heads: 4
+    n_layers: 3
+  gnn:
+    hidden: 96
+    layers: 2
+
+prediction:
+  hidden: 96
+  layers: 2
+  emb_dim: 64
+  epochs: 8
+  batch_size: 512
+  lr: 0.003
+  n_candidates: 32          # negative sampling for ranking
+  rag_top_k: 5
+
+agents:
+  backend: auto             # auto | gemini | claude | offline
+                            # auto: Gemini if GEMINI_API_KEY is set, else Claude
+                            # if ANTHROPIC_API_KEY is set, else the offline reasoner
+  model: gemini-flash-lite-latest   # fastest free-tier model (~1.5 s/call).
+                                    # gemini-flash-latest reasons better but is
+                                    # slower and has a smaller free allowance.
+  claude_model: claude-opus-5
+  max_tokens: 1400
+  temperature: 0.2
+  free_tier:                # Google AI Studio free-tier guard rails. The
+                            # limiter is per process and never blocks: once a
+                            # window is spent, incidents fall back to the
+                            # deterministic reasoner instead of queueing.
+    requests_per_minute: 8    # conservative: 4 calls fire per incident
+    requests_per_day: 200     # a guard, not the real ceiling: free-tier daily
+                              # limits vary per key and model, so a 429 is
+                              # always handled as well (60 s cooldown)
+    timeout_s: 30
+    thinking_budget:        # leave empty for the -lite models, which do not
+                            # think and reject the field. On a thinking model
+                            # (gemini-flash-latest) set 0 to cut the round trip.
+  confidence_weights:
+    threat_detection: 0.34
+    forensic_analysis: 0.24
+    policy_generation: 0.17
+    mitigation_planning: 0.25
+  escalation_threshold: 0.78   # autonomous response above this confidence
+  severity_threshold: 0.70
+
+chat:                       # the grounded security assistant (/assistant in the
+                            # console). Gemini with read-only tools over live
+                            # pipeline state; unavailable without GEMINI_API_KEY.
+  enabled: true
+  model: gemini-3.1-flash-lite
+                            # Deliberately NOT agents.model. Google's free-tier
+                            # rate limit is per project PER MODEL, so pinning
+                            # the assistant to a different model gives the
+                            # analyst's questions their own bucket instead of
+                            # losing the race to a busy replay. Any model from
+                            # `client.models.list()` works; keep the two apart.
+  max_tokens: 1200
+  temperature: 0.4          # a touch warmer than the agents: this is prose
+  free_tier:                # a separate budget from agents.free_tier. Measured
+                            # free-tier ceiling on a -lite model: 15 rpm, and a
+                            # 429 is honoured for exactly the delay the API
+                            # returns rather than a blanket minute.
+    requests_per_minute: 12   # ÷ requests_per_turn = 4 questions a minute,
+                              # inside the measured 15 for this model
+
+    requests_per_day: 100
+    requests_per_turn: 3    # one question costs a round trip per tool the model
+                            # reaches for, not one request
+    timeout_s: 45           # tool loops take several round trips
+
+rl:
+  n_actions: 10
+  state_dim: 26
+  hidden: 128
+  episodes: 4000
+  max_steps: 40
+  gamma: 0.95
+  lr: 0.0009
+  eps_start: 1.0
+  eps_end: 0.05
+  eps_decay: 900
+  buffer: 60000
+  batch_size: 128
+  target_sync: 250
+  train_nodes: 500
+  eval_nodes: [100, 500, 2500, 10000]
+  eval_episodes: 60
+  latency_target_s: 4.7
+  comparative_latency_target_s: 1.2
+
+api:
+  host: 127.0.0.1
+  port: 8088
+  stream_interval_s: 2.0
